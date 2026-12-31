@@ -1,5 +1,6 @@
 """Support for Upkeep custom panel."""
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -63,11 +64,16 @@ async def async_register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         )
         sidebar_icon = PANEL_ICON_FALLBACK
 
+    # A new URL makes upgrades fetch the new module even with a cached frontend.
+    bundle_version = await hass.async_add_executor_job(
+        lambda: hashlib.sha256(panel_file.read_bytes()).hexdigest()[:16]
+    )
+
     await panel_custom.async_register_panel(
         hass,
         webcomponent_name=PANEL_NAME,
         frontend_url_path=PANEL_URL,
-        module_url=PANEL_API_URL,
+        module_url=f"{PANEL_API_URL}?v={bundle_version}",
         sidebar_title=sidebar_title,
         sidebar_icon=sidebar_icon,
         require_admin=admin_only,

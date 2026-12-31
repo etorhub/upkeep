@@ -710,22 +710,25 @@ export class UpkeepPanel extends LitElement {
                       />
                     </label>
                     <div class="segments" role="radiogroup" aria-label=${this._t('panel.period')}>
-                      ${periods.map(
-                        (period) => html`
+                      ${periods.map((period) => {
+                        const selected = this._draftPeriod === period;
+                        return html`
                           <label class="segment">
                             <input
                               type="radio"
                               name="period"
                               value=${period}
-                              .checked=${this._draftPeriod === period}
+                              .checked=${selected}
                               @change=${() => {
                                 this._draftPeriod = period;
                               }}
                             />
-                            <span>${this._t(`panel.unit_${period}_other`)}</span>
+                            <span class=${selected ? 'active' : nothing}
+                              >${this._t(`panel.unit_${period}_other`)}</span
+                            >
                           </label>
-                        `
-                      )}
+                        `;
+                      })}
                     </div>
                   </div>
                   <p class="schedule-preview">${this._schedulePreview()}</p>
@@ -2363,12 +2366,12 @@ export class UpkeepPanel extends LitElement {
         padding: 0 12px;
         color: var(--primary-text-color);
       }
-      .segment:has(input:checked) span {
+      .segment span.active {
         background: var(--primary-color);
         color: #102027;
         border-color: var(--primary-color);
       }
-      .segment:has(input:focus-visible) span {
+      .segment input:focus-visible + span {
         outline: 2px solid var(--primary-color);
         outline-offset: 2px;
       }

@@ -3,6 +3,7 @@ import { fixture, html } from '@open-wc/testing';
 import type { HomeAssistant } from 'custom-card-helpers';
 import { loadCalendar } from '../src/calendar';
 import '../panel-src/main';
+import type { UpkeepPanel } from '../panel-src/main';
 import { computePanelTaskStatus } from '../panel-src/task-status';
 import { pointerOutside } from '../panel-src/light-dismiss';
 
@@ -386,6 +387,92 @@ describe('upkeep-panel add form', () => {
 
     expect(el.shadowRoot?.querySelector('.empty')).not.toBeNull();
   });
+
+  it.each(['weeks', 'months'])(
+    'keeps %s after creating, editing, and reopening a task',
+    async (unit) => {
+      type Interval = { type: string; every: number; unit: string };
+      type Command = {
+        type: string;
+        title: string;
+        trigger: Interval;
+        updates: { title: string; interval_value: number; interval_type: string };
+      };
+      let task:
+        | { id: string; title: string; task_type: string; enabled: boolean; trigger: Interval }
+        | undefined;
+      const sendMessagePromise = vi.fn(async (msg: Command) => {
+        if (msg.type === 'upkeep/get_tasks') return task ? [task] : [];
+        if (msg.type === 'upkeep/add_task') {
+          task = {
+            id: 'new-task',
+            title: msg.title,
+            task_type: 'time',
+            enabled: true,
+            trigger: msg.trigger,
+          };
+          return { success: true };
+        }
+        if (msg.type === 'upkeep/update_task' && task) {
+          task = {
+            ...task,
+            title: msg.updates.title,
+            trigger: {
+              type: 'interval',
+              every: msg.updates.interval_value,
+              unit: msg.updates.interval_type,
+            },
+          };
+          return { success: true };
+        }
+        return undefined;
+      });
+      const hass = { states: {}, connection: { sendMessagePromise } } as unknown as HomeAssistant;
+      const el = await fixture<UpkeepPanel>(html`<upkeep-panel .hass=${hass}></upkeep-panel>`);
+      await el.updateComplete;
+      const expectPeriod = (period: string) => {
+        const root = el.shadowRoot!;
+        expect(
+          Array.from(root.querySelectorAll('.segment span.active'), (label) => label.textContent)
+        ).toEqual([period]);
+        expect(root.querySelector<HTMLInputElement>('input[name="period"]:checked')?.value).toBe(
+          period
+        );
+      };
+
+      (el.shadowRoot!.querySelector('.btn-header') as HTMLButtonElement).click();
+      await el.updateComplete;
+      expectPeriod('days');
+      const title = el.shadowRoot!.querySelector<HTMLInputElement>('#task-title')!;
+      title.value = 'Replace filter';
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+      const interval = el.shadowRoot!.querySelector<HTMLInputElement>('#task-interval')!;
+      interval.value = '1';
+      interval.dispatchEvent(new Event('input', { bubbles: true }));
+      el.shadowRoot!.querySelector<HTMLInputElement>(
+        `input[name="period"][value="${unit}"]`
+      )!.click();
+      await el.updateComplete;
+      expectPeriod(unit);
+      el.shadowRoot!.querySelector('form.task-form')!.dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true })
+      );
+      await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.task-open')).not.toBeNull());
+
+      const openEditor = async () => {
+        (el.shadowRoot!.querySelector('.task-open') as HTMLButtonElement).click();
+        await el.updateComplete;
+        expectPeriod(unit);
+        expect(el.shadowRoot!.querySelector<HTMLInputElement>('#task-interval')?.value).toBe('1');
+      };
+      await openEditor();
+      el.shadowRoot!.querySelector('form.task-form')!.dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true })
+      );
+      await vi.waitFor(() => expect(el.shadowRoot!.querySelector('form.task-form')).toBeNull());
+      await openEditor();
+    }
+  );
 
   it.each(['days', 'weeks', 'months'])(
     'preserves a stored %s interval when editing and saving a task',
